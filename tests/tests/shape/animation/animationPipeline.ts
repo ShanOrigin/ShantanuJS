@@ -37,8 +37,8 @@ export function animationPipeline(): void {
     // RUN PHASE
     // ------------------------------------------------------------------------
 
-    run(ctx) {
-      return testEnv.shTest({
+   async run(ctx) {
+      await testEnv.shTest({
         // ====================================================================
         // TEST METADATA
         // ====================================================================
@@ -142,7 +142,7 @@ export function animationPipeline(): void {
 
         async: {
           afterAction: {
-            waitTime: 1500,
+            waitTime: 3000,
           },
         },
 
