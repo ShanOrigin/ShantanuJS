@@ -70,6 +70,12 @@ export default class ShantanuJSTestTool {
    * do not explicitly return a promise.
    */
   static currentTestPromise: Promise<void> | null = null;
+
+  /**
+   * Serializes shTest() executions within a single testEnv instance so
+   * unawaited calls (e.g. inside forEach) cannot overlap or resolve env() early.
+   */
+  #testQueue: Promise<void> = Promise.resolve();
   /**
    * Internal auto-incrementing identifier used to assign unique IDs
    * to test cases during a single execution lifecycle.
@@ -288,6 +294,8 @@ export default class ShantanuJSTestTool {
       if (runResult instanceof Promise) {
         await runResult;
       }
+
+      await this.#testQueue;
     })();
 
     ShantanuJSTestTool.currentTestPromise = execution;
@@ -320,7 +328,13 @@ export default class ShantanuJSTestTool {
    * - Stores test results internally.
    * - Persists the generated report when enabled.
    */
-  public async shTest(testDef: shTestParams): Promise<void> {
+  public shTest(testDef: shTestParams): Promise<void> {
+    const execution = this.#testQueue.then(() => this.#executeShTest(testDef));
+    this.#testQueue = execution.catch(() => {});
+    return execution;
+  }
+
+  async #executeShTest(testDef: shTestParams): Promise<void> {
     let capture = { before: true, after: true };
     if (testDef.capture) {
       capture = { ...capture, ...testDef.capture };
@@ -338,7 +352,10 @@ export default class ShantanuJSTestTool {
     };
 
     const states = {} as StatesData;
-    const { setupErrors, actionErrors, verifyErrors } = this.#errors;
+    const setupErrors: Error[] = [];
+    const actionErrors: Error[] = [];
+    const verifyErrors: Error[] = [];
+    this.#errors = { setupErrors, actionErrors, verifyErrors };
 
     // ---------------------------------------------------------------------------
     // Setup
