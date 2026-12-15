@@ -23,22 +23,42 @@ const test = process.argv[3] ?? "all";
 console.log(`Running tests: ${section} / ${test}`);
 
 /**
- * Start the complete test environment.
+ * Test environment child process reference.
  *
- * The process tree is owned by this runner so that it can
- * be cleaned up after the test pipeline finishes.
+ * Initialized in `main()` after the TypeScript test build completes so the
+ * browser never loads stale files from `test-dist/`.
  */
-const testing = spawn(
-  "npm",
-  ["run", "testing"],
-  {
-    stdio: ["ignore", "pipe", "pipe"],
-    shell: true,
-  },
-);
+let testing;
 
-testing.stdout?.pipe(process.stdout);
-testing.stderr?.pipe(process.stderr);
+/**
+ * Compiles `tests/tsconfig.json` before starting the test servers so `test-dist/`
+ * is always up-to-date when the browser loads.
+ */
+function buildTests() {
+  return new Promise((resolve, reject) => {
+    const build = spawn(
+      "npm",
+      ["run", "test:build"],
+      {
+        stdio: "inherit",
+        shell: true,
+      },
+    );
+
+    build.on("error", reject);
+
+    build.on("exit", (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+
+      reject(
+        new Error(`Test TypeScript build failed with exit code ${code ?? 1}.`),
+      );
+    });
+  });
+}
 
 /**
  * Wait for the development server to become available.
@@ -169,7 +189,7 @@ function runVerification() {
  */
 function stopTestEnvironment() {
   return new Promise((resolve) => {
-    if (!testing.pid || testing.exitCode !== null) {
+    if (!testing || !testing.pid || testing.exitCode !== null) {
       resolve();
       return;
     }
@@ -189,6 +209,20 @@ function stopTestEnvironment() {
  */
 async function main() {
   try {
+    await buildTests();
+
+    testing = spawn(
+      "npm",
+      ["run", "testing"],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        shell: true,
+      },
+    );
+
+    testing.stdout?.pipe(process.stdout);
+    testing.stderr?.pipe(process.stderr);
+
     await startTest();
 
     console.log("");

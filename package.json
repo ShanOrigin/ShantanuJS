@@ -37,6 +37,7 @@
     "dev": "npm-run-all --parallel tsc:watch live",
 
     "__note_test__": "Below commands are for testing purposes only. DO NOT USE IN PRODUCTION.",
+    "test:build": "tsc --project tests/tsconfig.json",
     "test:server": "node ./tests/testingTool/file-server.ts",
     "testing": "npm-run-all --parallel test:server test:watch live",
     "test": "tsx scripts/run-tests.mjs",
