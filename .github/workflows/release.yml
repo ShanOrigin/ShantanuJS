@@ -1,0 +1,161 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: 'Release type (SemVer bump)'
+        required: true
+        type: choice
+        options:
+          - beta-patch
+          - beta-minor
+          - beta-major
+          - stable
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release and Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate branch is main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases may only be triggered from the main branch (got ${GITHUB_REF})."
+          exit 1
+
+      - name: Validate release_type input
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          case "$RELEASE_TYPE" in
+            beta-patch|beta-minor|beta-major|stable)
+              echo "Validated release_type: $RELEASE_TYPE"
+              ;;
+            *)
+              echo "::error::Invalid release_type: $RELEASE_TYPE"
+              exit 1
+              ;;
+          esac
+
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: Ensure compatible npm CLI for Trusted Publishing
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Determine next version and check recovery state
+        id: version
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          CURRENT_VERSION="$(node -p "require('./package.json').version")"
+          NEXT_VERSION="$(node scripts/release/determine-version.mjs --type "$RELEASE_TYPE")"
+          TAG="v${NEXT_VERSION}"
+
+          echo "Current version: $CURRENT_VERSION"
+          echo "Next version: $NEXT_VERSION"
+          echo "Target tag: $TAG"
+
+          if git rev-parse "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::Git tag ${TAG} already exists. Refusing to overwrite an existing release."
+            exit 1
+          fi
+
+          ALREADY_PUBLISHED="false"
+          if PUBLISHED_VER="$(npm view "shantanujs@${NEXT_VERSION}" version 2>/dev/null)" && [ "$PUBLISHED_VER" = "$NEXT_VERSION" ]; then
+            echo "::warning::shantanujs@${NEXT_VERSION} is already published on npm, but Git tag ${TAG} does not exist. Entering recovery mode for Git operations."
+            ALREADY_PUBLISHED="true"
+          fi
+
+          {
+            echo "current_version=${CURRENT_VERSION}"
+            echo "next_version=${NEXT_VERSION}"
+            echo "tag=${TAG}"
+            echo "already_published=${ALREADY_PUBLISHED}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Update package.json and package-lock.json version
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+        run: npm version "$NEXT_VERSION" --no-git-tag-version
+
+      - name: Validate release metadata and version consistency
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: node scripts/release/validate-release.mjs --version "$NEXT_VERSION" --tag "$TAG"
+
+      - name: Run full verification suite
+        run: npm run verify
+
+      - name: Inspect distributable package contents
+        run: npm pack --dry-run
+
+      - name: Publish package to npm via Trusted Publishing
+        if: steps.version.outputs.already_published != 'true'
+        run: npm publish --tag latest --provenance --access public
+
+      - name: Commit version bump and create annotated tag
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "[ Release / Version ${NEXT_VERSION} ] :"
+          git tag -a "$TAG" -m "Release ${TAG}"
+
+      - name: Push commit and tag to GitHub
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git push origin main
+          git push origin "$TAG"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" --title "$TAG" --generate-notes
+
+      - name: Write release summary
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          ALREADY_PUBLISHED: ${{ steps.version.outputs.already_published }}
+        run: |
+          {
+            echo "## Release Summary"
+            echo ""
+            echo "- **Published Version:** \`${NEXT_VERSION}\`"
+            echo "- **npm Package:** https://www.npmjs.com/package/shantanujs/v/${NEXT_VERSION}"
+            echo "- **Git Tag:** \`${TAG}\`"
+            echo "- **GitHub Release:** https://github.com/ShanOrigin/ShantanuJS/releases/tag/${TAG}"
+            if [ "$ALREADY_PUBLISHED" = "true" ]; then
+              echo "- **Mode:** Recovery (npm publish skipped because version was already published)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

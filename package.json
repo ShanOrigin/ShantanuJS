@@ -65,6 +65,17 @@
   ],
   "author": "Shantanu Suryawanshi",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShanOrigin/ShantanuJS.git"
+  },
+  "homepage": "https://github.com/ShanOrigin/ShantanuJS#readme",
+  "bugs": {
+    "url": "https://github.com/ShanOrigin/ShantanuJS/issues"
+  },
+  "publishConfig": {
+    "tag": "latest"
+  },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^28.0.6",
     "@rollup/plugin-node-resolve": "^16.0.1",
