@@ -33,7 +33,7 @@
     "clean": "rimraf dist && tsc --build --clean",
     "build": "npm run clean && tsc -p tsconfig.build.json && copyfiles -u 1 \"src/**/*.d.ts\" dist/distribution/types && rollup -c && npm run pack",
     "pack": "npm pack --pack-destination . --cache .npm-cache && npm cache clean --force --cache .npm-cache",
-    "check:package": "node scripts/verify-package.mjs",
+    "check:package": "node scripts/release/verify-package.mjs",
     "verify": "npm run build && npm run check:package && npm run cirdep:index",
 
     "// --- CODE QUALITY & STATIC ANALYSIS ---": "",
