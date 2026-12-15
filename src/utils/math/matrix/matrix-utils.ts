@@ -47,7 +47,6 @@ export function isValidMatrix(
       // If any row fails the validation, break early
       if (!valid) break;
     }
-    // console.log(valid);
     // If the matrix is valid, return true; otherwise, throw an error
     if (valid) {
       return valid;

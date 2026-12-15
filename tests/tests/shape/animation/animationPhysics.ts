@@ -42,7 +42,6 @@ export function animationPhysics(): void {
 
           actions(api, ctx) {
             const shape: any = ctx.shapes[key];
-            console.log(shape.geometry.shape);
             shape.animate({
               attrs: {
                 translate: { x: 100, y: 50 },

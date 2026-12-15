@@ -50,7 +50,6 @@ export function animationOnComplete(): void {
               duration: 300,
               onComplete: () => {
                 (ctx.custom as any).completedCount++;
-                console.log(ctx.custom)
               },
             });
           },

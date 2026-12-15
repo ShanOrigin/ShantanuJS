@@ -180,9 +180,7 @@ export function animationAlternate(): void {
                   value: number[];
                   tolerance: number;
                 };
-                     console.log(" transform stack : ",shape.geometry?.transformStack?.stack)
-                     console.log(" transformed boundes after : ",bounds);
-                    console.log("actual : " , expected.value )
+                
                 const hasMismatch = value.some(
                   (expectedValue: number, index: number) =>
                     Math.abs(expectedValue - actual[index]) > tolerance,

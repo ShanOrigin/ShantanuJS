@@ -74,7 +74,5 @@ export function Wave(
       });
     }
   }
-
-  console.log(waveSegments);
   return waveSegments;
 }

@@ -1793,8 +1793,6 @@ export class Animation implements IAnimation {
         this.#travelledDistance = 0;
       }
     }
-    console.log( "progress : ",this.#progress)
-    console.log("framdata : ",frameData)
     return frameData;
   };
 
