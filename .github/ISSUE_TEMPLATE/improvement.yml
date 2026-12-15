@@ -39,8 +39,15 @@ body:
         - Canvas
         - RenderNode
         - Engine
+        - Colors
+        - Math & Utilities
+        - Error Handling
         - Type Definitions
-        - All 
+        - Testing Framework
+        - Test Runner / Scripts
+        - Build & Packaging
+        - Documentation
+        - All
         - Other
     validations:
       required: true
