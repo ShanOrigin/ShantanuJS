@@ -1,4 +1,4 @@
-import { OptimizationTechnique } from "../../../models/types/animation/control";
+
 import type {
   TransformAnchors,
   CenterAnchors,
@@ -121,45 +121,4 @@ export function resolvePivots(
   }
 }
 
-/**
- * Determines the optimal transformation computation strategy based on pivot settings.
- *
- * Purpose:
- * - Checks if rotation (or other transformations like scale/skew if enabled) uses an arbitrary pivot point.
- * - Returns `'preComputeFrames'` if an arbitrary pivot exists, requiring precomputation of frames.
- * - Returns `'fitPolynomialCofficient'` if all pivots are standard, allowing polynomial fitting optimization.
- *
- * Dependency:
- * - Depends on the input parameter object `TransformGeometryWithPivot` containing rotation, pivot, and optionally scale/skew values.
- * - Does not rely on any graphics API, DOM API, or external library.
- *
- * @param params - An object containing transformation parameters:
- *                 - `Rotate`: rotation angle in degrees or radians.
- *                 - `rotatePivot`: `[x, y]` coordinates of the rotation pivot point.
- *                 - Optional commented-out parameters: scale, skew, and their pivots.
- *
- * @returns A string indicating the recommended optimization method:
- *          - `'preComputeFrames'` → use precomputed frames due to arbitrary pivot.
- *          - `'fitPolynomialCofficient'` → safe to apply polynomial fitting for performance.
- */
 
-export function choosePivotAwareOptimization(
-  params: Pick<PivotTransformations, "rotate">,
-): OptimizationTechnique {
-  const { rotate } = params;
-
-  // --- Check if rotation pivot is arbitrary ---
-  const rotationArbitrary =
-    rotate.angle !== 0 && (rotate.px !== 0 || rotate.py !== 0);
-
-  if (rotationArbitrary) {
-    // --- If rotation with arbitrary pivot exists → must use precompute ---
-    return "preComputeFrames";
-  }
-
-  // Optional: if skew with arbitrary pivot breaks polynomial fit, uncomment
-  // if (skewArbitrary) return 'precompute';
-
-  // Otherwise, polynomial fit is safe
-  return "fitPolynomialCoefficient";
-}
