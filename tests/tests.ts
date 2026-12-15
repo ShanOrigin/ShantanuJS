@@ -88,6 +88,13 @@ import { endTTransformMethod } from "./tests/shape/transformations/endT.js";
 import { restoreDimension } from "./tests/shape/media/text/restoreDimension.js";
 import { testAsyncWait } from "./tests/testingTool/testAsyncWait.js";
 import { animationPipeline } from "./tests/shape/animation/animationPipeline.js";
+import { animationAlternate } from "./tests/shape/animation/animationAlternate.js";
+import { animationLoopCount } from "./tests/shape/animation/animationLoopCount.js";
+import { animationPhysics } from "./tests/shape/animation/animationPhysics.js";
+import { animationPivots } from "./tests/shape/animation/animationPivots.js";
+import { animationCurve } from "./tests/shape/animation/animationCurve.js";
+import { animationEasing } from "./tests/shape/animation/animationEasing.js";
+import { animationOnComplete } from "./tests/shape/animation/animationOnComplete.js";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -107,13 +114,12 @@ const ALL_TESTS = "all";
 /**
  * Default DOMAIN executed when no DOMAIN is supplied.
  */
-const DEFAULT_DOMAIN = "bug" ;
+const DEFAULT_DOMAIN = ALL_TESTS ;
 
 /**
  * Default test executed when no test is supplied.
  */
-const DEFAULT_TEST = 'animationPipeline' ;
-
+const DEFAULT_TEST = ALL_TESTS ;
 /**
  * Manual visult result of indiviual test case in browser 
  * if user want visual result in browser then set it true
@@ -196,12 +202,6 @@ const TEST_DOMAINS: TestDOMAINs = {
   },
 
   /* ------------------------------------------------------------------------ */
-  /* Animation                                                                */
-  /* ------------------------------------------------------------------------ */
-
-  animation: {},
-
-  /* ------------------------------------------------------------------------ */
   /* Filters                                                                  */
   /* ------------------------------------------------------------------------ */
 
@@ -246,6 +246,21 @@ const TEST_DOMAINS: TestDOMAINs = {
 
   testingTool: {
     testAsyncWait
+  },
+
+  /* ------------------------------------------------------------------------ */
+  /* Animation                                                                */
+  /* ------------------------------------------------------------------------ */
+
+  animation: {
+    animationPipeline,
+    animationAlternate,
+    animationLoopCount,
+    animationPhysics,
+    animationPivots,
+    animationCurve,
+    animationEasing,
+    animationOnComplete
   },
 };
 
