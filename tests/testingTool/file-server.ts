@@ -51,11 +51,18 @@ function resolveFile(fileUrl: string) {
   // Remove leading slash before converting to a filesystem path.
   const relativePath = withoutExt.replace(/^[/\\]+/, "");
 
-  // Map compiled test output back to the repository path.
-  const testsBase = path.join(process.cwd(), relativePath);
+  // Map compiled test output back to the repository path or isolated result dir.
+  const baseDir = process.env.SHANTANUJS_TEST_RESULT_DIR
+    ? path.resolve(process.env.SHANTANUJS_TEST_RESULT_DIR)
+    : process.cwd();
+  const testsBase = path.join(baseDir, relativePath);
 
   const dirPath = path.dirname(testsBase);
   const fileName = path.basename(testsBase);
+
+  if (process.env.SHANTANUJS_TEST_RESULT_DIR) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
 
   return path.join(dirPath, `${fileName}.sh.vtest.json`);
 }
@@ -459,8 +466,7 @@ const server = http.createServer((req, res) => {
 
           const relativePath = path.relative(process.cwd(), fullPath);
 
-
-          console.log("\t ✔ File Saved successfully\n");
+          console.log("\t ✔ File  " , relativePath , "Saved successfully\n"  );
         }
 
         /* ------------------------------------------------------------------ */
@@ -531,110 +537,3 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
-
-/**
- * Displays a structured analysis of test results in the terminal.
- *
- * This function summarizes:
- * - Meta information (module, test type, canvas ID, library version)
- * - Individual test outcomes (pass/fail per test case)
- * - Aggregate statistics (total, passed, failed)
- *
- * A test is considered **PASS** only if all its assertions have status `'pass'`.
- *
- * @param fileData - The complete test file data object containing:
- * - meta: Metadata about the test suite execution environment
- * - tests: A record of test cases keyed by unique test IDs
- *
- * @example
- * displayAnalysis(fileData);
- */
-
-function displayAnalysis(fileData: { meta: MetaData; tests: Tests }) {
-  const { meta, tests } = fileData;
-
-  const info = meta?.info || {};
-  const env = meta?.environment || {};
-
-  console.log("\n\t================ TEST ANALYSIS ================\n");
-
-  console.log(`\tModule      : ${info.module}`);
-  console.log(`\tTest Type   : ${info.testType}`);
-  console.log(`\tCanvas ID   : ${info.canvasId}`);
-  console.log(`\tLibrary Ver : ${env.libraryVersion}`);
-  console.log("\n\t===============================================\n\n");
-
-  let total = 0;
-  let passed = 0;
-  let failed = 0;
-
-  console.log("\n\t================ ALL TEST CASES ===============\n");
-
-  for (const [id, test] of Object.entries(tests)) {
-    total++;
-
-    const status = test.status;
-
-    if (!status || status.totalFailedAssertions === 0) {
-      passed++;
-
-      console.log(`\t${total} - ${id}\t\t ✔`);
-      continue;
-    }
-
-    failed++;
-
-    console.log(`\t${total} - ${id}\t\t ✖`);
-
-    console.log(
-      `\tFailed Assertions : ${status.totalFailedAssertions}/${status.totalPassedAssertions + status.totalFailedAssertions}`,
-    );
-
-    for (const assertion of test.assertions) {
-      if (assertion.actualStatus === assertion.expectedStatus) {
-        continue;
-      }
-
-      console.log(`\n\t  • Domain    : ${assertion.domain}`);
-      console.log(`\t    Property  : ${assertion.property}`);
-
-      if (assertion.checkType) {
-        console.log(`\t    Check     : ${assertion.checkType}`);
-      }
-
-      console.log(`\t    Expected  : ${assertion.expectedStatus}`);
-
-      console.log(`\t    Actual    : ${assertion.actualStatus}`);
-
-      if (assertion.reason) {
-        console.log(`\t    Reason    : ${assertion.reason}`);
-      }
-
-      if (assertion.actual !== undefined) {
-        console.log(`\t    Actual Value   : ${assertion.actual}`);
-      }
-
-      if (assertion.expected !== undefined) {
-        console.log(`\t    Expected Value : ${assertion.expected}`);
-      }
-
-      if (assertion.delta !== undefined) {
-        console.log(`\t    Delta          : ${assertion.delta}`);
-      }
-
-      if (assertion.tolerance !== undefined) {
-        console.log(`\t    Tolerance      : ${assertion.tolerance}`);
-      }
-    }
-
-    console.log();
-  }
-
-  console.log("\n\t===============================================\n\n");
-
-  console.log("\n\t------------------- SUMMARY -------------------");
-  console.log(`\tTotal Tests : ${total}`);
-  console.log(`\tPassed      : ${passed} ✔`);
-  console.log(`\tFailed      : ${failed} ✖`);
-  console.log("\n\t===============================================\n\n");
-}
