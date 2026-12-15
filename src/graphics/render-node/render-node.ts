@@ -1926,7 +1926,7 @@ export abstract class RenderNode<T extends ValidGraphicsShapes>
    *
    */
 
-  public animate(animatableProps: IAnimationOptions<T>) {
+  public animate(animatableProps: Omit< IAnimationOptions<T> , "start" >) {
     if (this.#isAnimation) {
       Warn(
         "Animation is already going on this shape , please wait untill animation finish or cancel the animation.",
@@ -1936,7 +1936,7 @@ export abstract class RenderNode<T extends ValidGraphicsShapes>
     }
     this.#initOrGetComponent("animation");
 
-    animatableProps.start = true;
+    (animatableProps as IAnimationOptions<T>).start = true;
     this.#components.animation.animate(animatableProps);
   }
 
@@ -1979,7 +1979,7 @@ export abstract class RenderNode<T extends ValidGraphicsShapes>
    */
 
   public animation(
-    animatableProps: IAnimationOptions<T>,
+    animatableProps: Omit< IAnimationOptions<T> , "start" >,
   ): Omit<IAnimation, "animate" | "update"> {
     if (this.#isAnimation) {
       Warn(
@@ -1990,7 +1990,7 @@ export abstract class RenderNode<T extends ValidGraphicsShapes>
     }
     this.#initOrGetComponent("animation");
 
-    animatableProps.start = true;
+    (animatableProps as IAnimationOptions<T>).start = false ;
     this.#components.animation.animate(animatableProps);
 
     return this.#components.animation;
