@@ -474,9 +474,10 @@ export class Engine implements IEngine {
     // -----------------------------------------------------------
     // STEP 1: Force geometry invalidation
     // -----------------------------------------------------------
-    const shapes =
-      this.#scene.getAllElements() as (IRenderNode<ValidGraphicsShapes> &
-        GraphicsNodeWithInternalAccessMethods)[];
+    const shapes = this.#scene[GET_SCENE_ELEMENTS_METHOD](
+      SYSTEM_INTERNAL_ACCESS_KEY,
+    ) as (IRenderNode<ValidGraphicsShapes> &
+      GraphicsNodeWithInternalAccessMethods)[];
 
     for (let i = 0; i < shapes.length; i++) {
       const shape = shapes[i];
@@ -658,10 +659,10 @@ export class Engine implements IEngine {
     // Capture active scene
     // --------------------------------------------------
 
-    const shapes =
-      this.#scene.getAllElements() as (IRenderNode<ValidGraphicsShapes> &
-        GraphicsNodeWithInternalAccessMethods)[];
-
+    const shapes = this.#scene[GET_SCENE_ELEMENTS_METHOD](
+      SYSTEM_INTERNAL_ACCESS_KEY,
+    ) as (IRenderNode<ValidGraphicsShapes> &
+      GraphicsNodeWithInternalAccessMethods)[];
     // --------------------------------------------------
     // STEP 3
     // Local transform + animation resolution
@@ -731,8 +732,11 @@ export class Engine implements IEngine {
 
         // delete after adding animation
         //geo.localMatrix.set(base);
-        const tempState = applyTransformToHomogeneousBuffer(geo.localMatrix, geo.buffer);
-      
+        const tempState = applyTransformToHomogeneousBuffer(
+          geo.localMatrix,
+          geo.buffer,
+        );
+
         shape[RESTORE_DIMENSION_METHOD](DEV_INTERNAL_ACCESS_KEY, tempState);
       }
     }
