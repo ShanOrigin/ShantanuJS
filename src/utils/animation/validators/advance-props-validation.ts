@@ -7,7 +7,6 @@ import {
 } from "../../../errors/index.js";
 import type {
   AnimationControls,
-  OptimizationTechnique,
 } from "../../../models/types/animation/control";
 import type {
   CurveMotionOptions,
@@ -24,7 +23,7 @@ import {
   ANCHORS_MAP,
   MODES_MAP,
 } from "../../geometry/pivot-resolution/pivot-utils.js";
-import { DIRECTIONS_MAP, OPT_MAP } from "../animation-constants.js";
+import { DIRECTIONS_MAP } from "../animation-constants.js";
 
 import { deepMerge } from "../animation-utils.js";
 /**
@@ -473,7 +472,6 @@ function validateControlsProps(
   validateControlsObject(controls);
   validateControlsLoop(controls);
   validateControlsDirection(controls);
-  validateControlsOptimization(controls);
 }
 
 /**
@@ -500,13 +498,19 @@ function validateControlsObject(
  * @param controls - Controls configuration object
  */
 function validateControlsLoop(controls: NonNullable<AnimationControls>): void {
-  if ("loop" in controls && typeof controls.loop !== "boolean") {
-    throw new TypeMismatchError(
-      "controls.loop",
-      typeof controls.loop,
-      "boolean",
-      "Animation.animate()",
-    );
+  if ("loopCount" in controls) {
+    const loopCount = controls.loopCount;
+    if (typeof loopCount !== "number") {
+      throw new TypeMismatchError(
+        "controls.loopCount",
+        typeof loopCount,
+        "number",
+        "Animation.animate()",
+      );
+    }
+    if (!Number.isInteger(loopCount) || loopCount < 1 || !Number.isFinite(loopCount)) {
+      throw new OutOfRangeError(loopCount as number, 1, Infinity, "Animation.animate()");
+    }
   }
 }
 
@@ -532,23 +536,3 @@ function validateControlsDirection(
   }
 }
 
-/**
- * Validates controls optimization configuration.
- *
- * @param controls - Controls configuration object
- */
-function validateControlsOptimization(
-  controls: NonNullable<AnimationControls>,
-): void {
-  if (
-    "optimizationTechnique" in controls &&
-    !OPT_MAP.includes(controls.optimizationTechnique as OptimizationTechnique)
-  ) {
-    throw new InvalidOptionError(
-      "controls.optimizationTechnique",
-      String(controls.optimizationTechnique),
-      OPT_MAP,
-      "Animation.animate()",
-    );
-  }
-}

@@ -1,4 +1,3 @@
-import { OptimizationTechnique } from "../../models/types/animation/control";
 import { AdvancedAnimationOptions } from "../../models/types/animation/options";
 
 /**
@@ -77,6 +76,7 @@ export const SHAPE_SPECIFIC_ANIMATABLE_PROPERTIES = {
   line: ["x1", "y1"],
   ellipse: ["cx", "cy", "rx", "ry"],
   polyline: ["points"],
+  curve : ["points"],
   polygon: ["points"],
   path: ["d"],
   text: ["x", "y"],
@@ -144,19 +144,8 @@ export const PROPERTY_TRANSFORMATION_MAP = {
  * Direction modes define how an animation sequence progresses over time,
  * including forward playback, reversed playback, or alternating behavior.
  */
-export const DIRECTIONS_MAP = ["normal", "reverse", "alternate"] as const;
+export const DIRECTIONS_MAP = ["normal", "alternate"] as const;
 
-/**
- * List of supported optional feature flags.
- *
- * These options enable or modify advanced behaviors such as precomputation
- * or polynomial fitting strategies. They are intended for fine-tuning
- * performance or numerical behavior rather than core functionality.
- */
-export const OPT_MAP = [
-  "fitPolynomialCoefficient",
-  "preComputeFrames",
-] as const;
 
 /**
  * Stores all advanced animation configuration used internally by the engine.
@@ -326,27 +315,17 @@ export const DEFAULT_ADVANCE_OPTIONS: AdvancedAnimationOptions = {
    */
   controls: {
     /**
-     * Enables continuous looping of the animation.
+     * Number of complete playback cycles.
      */
-    loop: false,
+    loopCount: 1,
 
     /**
      * Controls animation playback direction.
      *
      * Examples:
      * - 'normal'
-     * - 'reverse'
      * - 'alternate'
      */
     direction: "normal",
-
-    /**
-     * Specifies which optimization technique
-     * the engine should use for interpolation.
-     *
-     * The engine may override this choice
-     * if a better strategy is detected.
-     */
-    optimizationTechnique: "fitPolynomialCoefficient",
   },
 };
