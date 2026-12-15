@@ -80,7 +80,6 @@ import type {
 } from "../../models/types/animation/animatable";
 import type {
   AnimationControls,
-  OptimizationTechnique,
 } from "../../models/types/animation/control";
 import type { EasingFunction } from "../../models/types/animation/easing";
 import type {
@@ -145,15 +144,9 @@ import { timeValidation } from "../../utils/animation/validators/time-validation
 
 import { lerp } from "../../utils/math/interpolation/lerp.js";
 
-import { fitTransformPolynomialsFast } from "../../utils/math/polynomial/fit-polynomial-fast.js";
-
-import {
-  choosePivotAwareOptimization,
-  resolvePivots,
-} from "../../utils/geometry/pivot-resolution/pivot-utils.js";
+import { resolvePivots } from "../../utils/geometry/pivot-resolution/pivot-utils.js";
 import { precomputeFramesRaw } from "../../utils/animation/frame-sampling/pre-computation/pre-compute-frames.js";
 import { setPreComputedFrame } from "../../utils/math/interpolation/interpolate-pre-compute-frames.js";
-import { transformUsingPolynomialFast } from "../../utils/math/interpolation/interpolate-fit-polynomial-fast.js";
 
 import Colors from "../../utils/colors/colors.js";
 import { generateCurvePoints } from "../../utils/geometry/curves/curve-generator/generate-curve-points.js";
@@ -164,12 +157,6 @@ type GraphicsRenderNodeWithInternals = GraphicsNode &
   InternalStyleAccessor &
   GetInternalGraphicsAccessor;
 
-// Represents the optimized data produced by polynomial fitting,
-// combined with a Float32Array for fast numerical access.
-// Used internally by the interpolation system.
-type optFuncType = Float32Array &
-  ReturnType<typeof fitTransformPolynomialsFast>;
-
 // Function signature for frame-based precomputation optimization.
 // Takes initial geometry, curve points, progress and flags,
 // and returns a serialized transform matrix.
@@ -179,17 +166,6 @@ type precomputeFramesRawType = (
   c: number, // normalized progress (0–1)
   d: boolean, // translation availability flag
   e?: number, // optional extra parameter (engine-specific)
-) => Float32Array;
-
-// Function signature for polynomial-based interpolation.
-// Uses precomputed polynomial data instead of raw frames
-// to generate the final transform matrix.
-type transformUsingPolynomialFastType = (
-  a: ReturnType<typeof fitTransformPolynomialsFast>, // polynomial coefficients
-  b: Point2D[], // curve sampling points
-  c: number, // normalized progress (0–1)
-  d: boolean, // translation availability flag
-  e?: number, // optional extra parameter
 ) => Float32Array;
 
 // Alias representing all supported graphics shape tags.
@@ -475,26 +451,14 @@ export class Animation implements IAnimation {
   #progress!: number;
 
   /**
-   * Flag used to manage alternate (ping-pong) animation direction.
+   * Tracks the number of completed playback cycles.
    *
    * -------------------------------------------------------------------------
    * ROLE
    * -------------------------------------------------------------------------
-   * When the animation direction is set to `alternate`,
-   * this flag tracks whether the current cycle is playing
-   * forward or backward.
-   *
-   * It allows the engine to invert progress on every
-   * alternate cycle without recomputing animation data.
-   *
-   * -------------------------------------------------------------------------
-   * LIFECYCLE
-   * -------------------------------------------------------------------------
-   * - Initialized to false
-   * - Toggled at the end of each animation cycle
-   * - Used only when direction mode is `alternate`
+   * Counts how many full cycles have completed in order to respect loopCount.
    */
-  #reverseCycle: boolean = false;
+  #completedCycles: number = 0;
 
   /**
    * Timestamp representing when the animation started.
@@ -844,7 +808,7 @@ export class Animation implements IAnimation {
    * was selected during setup.
    */
   #interpolateFunction!:
-    precomputeFramesRawType | transformUsingPolynomialFastType;
+    precomputeFramesRawType;
 
   /**
    * Precomputed interpolation data produced during animation setup.
@@ -856,8 +820,7 @@ export class Animation implements IAnimation {
    * This data is consumed by the selected interpolation function
    * during animation execution.
    */
-  #preComputeFranesOrPolynomial!:
-    Float32Array | ReturnType<typeof fitTransformPolynomialsFast>;
+  #preComputeFranesOrPolynomial!: Float32Array;
 
   /**
    * Constructs a new Animation instance bound to a specific graphics element.
@@ -1154,7 +1117,7 @@ export class Animation implements IAnimation {
      * using the selected interpolation strategy.
      */
     const tMatrix = this.#interpolateFunction(
-      this.#preComputeFranesOrPolynomial as optFuncType,
+      this.#preComputeFranesOrPolynomial as Float32Array,
       this.#curvePoints,
       this.#progress,
       this.#isTranslation,
@@ -1351,7 +1314,7 @@ export class Animation implements IAnimation {
     this.#totalTime = 0;
 
     this.#travelledDistance = 0;
-    this.#reverseCycle = false;
+    this.#completedCycles = 0;
     this.#animationState = false;
     this.#isTranslation = false;
     this.#initialGeometry = structuredClone(DEFAULT_TRANSFORMATIONS);
@@ -1732,77 +1695,51 @@ export class Animation implements IAnimation {
        * -------------------------------------------------------
        * DISTANCE-BASED MOTION (PHYSICS MODE)
        * -------------------------------------------------------
-       *
-       * This approach advances motion based on distance traveled
-       * along a precomputed curve, rather than elapsed time.
        */
 
-      /*
-    const distance = (elapsed / 1000) * clampedSpeed * this.#totalLength;
-    const safeDistance = Math.min(Math.max(0, distance), this.#totalLength);
-    this.#progress = getTForDistance(safeDistance, this.#arcTable);
-    */
-
-      /**
-       * Current implementation uses incremental distance
-       * accumulation per frame for smoother and more stable motion.
-       */
+      let cycleDistance = direction === "alternate" ? this.#totalLength * 2 : this.#totalLength;
       const deltaDistance = dt * clampedSpeed * this.#totalLength;
 
       this.#travelledDistance = (this.#travelledDistance ?? 0) + deltaDistance;
-
       this.#travelledDistance = Math.min(
         this.#travelledDistance,
-        this.#totalLength,
+        cycleDistance,
       );
 
-      /**
-       * Convert traveled distance into curve parameter (t).
-       */
-      this.#progress = getTForDistance(this.#travelledDistance, this.#arcTable);
+      let dist = this.#travelledDistance;
+      if (direction === "alternate") {
+          this.#rawProgress = dist / cycleDistance;
+          if (dist <= this.#totalLength) {
+             this.#progress = getTForDistance(dist, this.#arcTable);
+          } else {
+             let backDist = this.#totalLength - (dist - this.#totalLength);
+             this.#progress = getTForDistance(backDist, this.#arcTable);
+          }
+      } else {
+          this.#rawProgress = dist / cycleDistance;
+          this.#progress = getTForDistance(dist, this.#arcTable);
+      }
     } else {
       /**
        * -------------------------------------------------------
        * TIME-BASED MOTION (STANDARD MODE)
        * -------------------------------------------------------
-       *
-       * This approach advances animation progress
-       * based purely on elapsed time.
        */
 
-      /*
-    const time = Math.min((elapsed * clampedSpeed) / this.#totalTime, 1);
-    this.#progress = this.#easingFunction(time);
-    */
-
-      /**
-       * Current implementation uses incremental progress
-       * accumulation for frame-rate independence.
-       */
       const deltaProgress = dt / (this.#totalTime / 1000);
 
       this.#rawProgress = (this.#rawProgress ?? 0) + deltaProgress;
       this.#rawProgress = Math.min(this.#rawProgress, 1);
 
-      /**
-       * Apply easing function to raw progress.
-       */
-      this.#progress = this.#easingFunction(this.#rawProgress);
+      if (direction === "alternate") {
+          let alternateRawProgress = this.#rawProgress < 0.5
+              ? this.#rawProgress * 2
+              : 2 - (this.#rawProgress * 2);
+          this.#progress = this.#easingFunction(alternateRawProgress);
+      } else {
+          this.#progress = this.#easingFunction(this.#rawProgress);
+      }
     }
-
-    /**
-     * ---------------------------------------------------------
-     * DIRECTION HANDLING
-     * ---------------------------------------------------------
-     *
-     * In alternate mode, progress is flipped every other cycle
-     * to create forward-backward animation behavior.
-     */
-    let reverseProgress = 0;
-    direction === "alternate" &&
-      this.#reverseCycle &&
-      ((reverseProgress = this.#progress),
-      (this.#progress = 1 - this.#progress));
 
     /**
      * ---------------------------------------------------------
@@ -1820,23 +1757,13 @@ export class Animation implements IAnimation {
      * ---------------------------------------------------------
      * CYCLE COMPLETION CHECK
      * ---------------------------------------------------------
-     *
-     * Determines whether the current animation cycle
-     * has completed and handles looping, alternation,
-     * or final cleanup.
      */
-    if (this.#progress >= 1 || reverseProgress >= 1) {
-      if (
-        this.#advanceOptions?.controls?.loop ||
-        (direction === "alternate" && !this.#reverseCycle)
-      ) {
-        /**
-         * Restart animation cycle.
-         */
-        this.#startTime = currentTime;
-        this.#elapsedTime = 0;
-        this.#progress = 0;
-      } else {
+    if (this.#rawProgress >= 1) {
+      this.#completedCycles++;
+      let controls = this.#advanceOptions?.controls as AnimationControls;
+      let targetLoops = controls.loopCount ?? 1;
+
+      if (this.#completedCycles >= targetLoops) {
         /**
          * Finalize animation.
          */
@@ -1848,17 +1775,26 @@ export class Animation implements IAnimation {
 
         /**
          * Ensure final transformation state is applied
-         * when animation ends normally.
+         * when animation ends.
          */
-        direction !== "alternate" && this.#applyFinalTransformationMatrix(1);
+        if (direction === "alternate") {
+           this.#applyFinalTransformationMatrix(0);
+        } else {
+           this.#applyFinalTransformationMatrix(1);
+        }
+      } else {
+        /**
+         * Restart animation cycle.
+         */
+        this.#startTime = currentTime;
+        this.#elapsedTime = 0;
+        this.#progress = 0;
+        this.#rawProgress = 0;
+        this.#travelledDistance = 0;
       }
-
-      /**
-       * Toggle reverse cycle flag for alternate mode.
-       */
-      direction === "alternate" && (this.#reverseCycle = !this.#reverseCycle);
     }
-
+    console.log( "progress : ",this.#progress)
+    console.log("framdata : ",frameData)
     return frameData;
   };
 
@@ -1905,6 +1841,7 @@ export class Animation implements IAnimation {
    * @param progress - Normalized animation progress in range [0, 1]
    */
   #applyFinalTransformationMatrix(progress: number) {
+    if ( progress == 0 )return;
     /**
      * -----------------------------------------------------------
      * STEP 1: Extract initial transformation values
@@ -2163,13 +2100,6 @@ export class Animation implements IAnimation {
     ];
 
     // ------------------------------------------------------------------
-    // STEP 6: Reverse animation properties if direction is reverse
-    // ------------------------------------------------------------------
-
-    this.#advanceOptions?.controls?.direction === "reverse" &&
-      this.#reverseAnimationProps();
-
-    // ------------------------------------------------------------------
     // STEP 7: Pre-compute curve path if translation is involved
     // ------------------------------------------------------------------
 
@@ -2178,45 +2108,15 @@ export class Animation implements IAnimation {
     }
 
     // ------------------------------------------------------------------
-    // STEP 8: Determine base transformation matrix
+    // STEP 9: Use pre-computed frames strategy
     // ------------------------------------------------------------------
 
-    //  const baseTransformationMatrix: Float32Array =
-    //    geo.transformStack.stack[0].transformMatrix ||
-    //    new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-
-    // ------------------------------------------------------------------
-    // STEP 9: Choose and apply optimization strategy
-    // ------------------------------------------------------------------
-
-    let controls = this.#advanceOptions.controls as AnimationControls;
-
-    controls.optimizationTechnique !== "preComputeFrames" &&
-      (controls.optimizationTechnique = choosePivotAwareOptimization(
-        this.#finalGeometry,
-      ));
-
-    let optimizationTechnique =
-      controls.optimizationTechnique as OptimizationTechnique;
-
-    // STEP 9a: Pre-compute animation frames
-    if (optimizationTechnique === "preComputeFrames") {
-      this.#preComputeFranesOrPolynomial = precomputeFramesRaw(
-        this.#initialGeometry,
-        this.#finalGeometry,
-        100,
-      ) as optFuncType;
-      this.#interpolateFunction = setPreComputedFrame;
-    }
-    // STEP 9b: Fit polynomial coefficients for interpolation
-    else {
-      // if (optimizationTechnique === 'fitPolynomialCofficient') {
-      this.#preComputeFranesOrPolynomial = fitTransformPolynomialsFast(
-        this.#initialGeometry,
-        this.#finalGeometry,
-      );
-      this.#interpolateFunction = transformUsingPolynomialFast;
-    }
+    this.#preComputeFranesOrPolynomial = precomputeFramesRaw(
+      this.#initialGeometry,
+      this.#finalGeometry,
+      100,
+    ) as Float32Array;
+    this.#interpolateFunction = setPreComputedFrame;
 
     // ------------------------------------------------------------------
     // STEP 10: Start animation if auto-start is enabled
@@ -2310,100 +2210,6 @@ export class Animation implements IAnimation {
       this.#lerpColor(s, iS));
   }
 
-  /**
-   * Reverses all applicable animation geometry properties in-place.
-   *
-   * -------------------------------------------------------------
-   * CORE RESPONSIBILITY
-   * -------------------------------------------------------------
-   * This function prepares the animation system for reverse playback
-   * by inverting the direction of all relevant affine transformations
-   * stored in `finalGeometry`.
-   *
-   * It operates directly on the accumulated runtime geometry state
-   * and does not touch user-provided input.
-   *
-   * -------------------------------------------------------------
-   * WHY THIS FUNCTION EXISTS
-   * -------------------------------------------------------------
-   * Reverse animation is not achieved by replaying frames backwards.
-   * Instead, the animation engine reverses the *direction* of motion
-   * by negating transform deltas.
-   *
-   * This approach ensures:
-   * - Deterministic behavior
-   * - No need for frame buffering
-   * - Correct interaction with easing and time-based interpolation
-   *
-   * -------------------------------------------------------------
-   * TRANSFORM-SPECIFIC RULES
-   * -------------------------------------------------------------
-   * - Translate  → vector inversion
-   * - Rotate     → angle sign inversion
-   * - Skew       → vector inversion
-   * - Scale      → NOT inverted
-   *
-   * Scale is intentionally excluded because:
-   * - Negative scale would flip geometry
-   * - It would change visual meaning
-   * - Reverse playback should not mirror shapes
-   *
-   * -------------------------------------------------------------
-   * DESIGN INVARIANTS
-   * -------------------------------------------------------------
-   * - Only own properties of `finalGeometry` are processed
-   * - Scale is explicitly excluded
-   * - All operations are done in-place
-   * - Geometry integrity is preserved
-   */
-  #reverseAnimationProps() {
-    /**
-     * Iterate over all properties in finalGeometry.
-     * Each property represents a resolved affine transform
-     * accumulated earlier in the animation pipeline.
-     */
-    for (const k in this.#finalGeometry) {
-      /**
-       * Skip:
-       * - inherited properties
-       * - scale, which must not be inverted
-       */
-      if (
-        !Object.prototype.hasOwnProperty.call(this.#finalGeometry, k) ||
-        k == "scale"
-      )
-        continue;
-
-      /**
-       * Rotation reversal.
-       * Negating the rotation angle reverses angular direction.
-       */
-
-      k === "rotate" &&
-        (this.#finalGeometry[k].angle =
-          (this.#finalGeometry[k].angle as number) * -1);
-
-      /**
-       * Vector-based transform reversal.
-       *
-       * Applies to:
-       * - Translate
-       * - Skew
-       *
-       * Each component of the vector is negated
-       * to reverse directional motion.
-       */
-      k === "translate" &&
-        ((this.#finalGeometry[k].x = (this.#finalGeometry[k].x as number) * -1),
-        (this.#finalGeometry[k].y = (this.#finalGeometry[k].y as number) * -1));
-
-      k === "skew" &&
-        ((this.#finalGeometry[k].sx =
-          (this.#finalGeometry[k].sx as number) * -1),
-        (this.#finalGeometry[k].sy =
-          (this.#finalGeometry[k].sy as number) * -1));
-    }
-  }
 
   /**
    * Resolves and applies pivot points for all affine transformations
