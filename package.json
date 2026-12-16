@@ -20,43 +20,38 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
+    "dist/distribution/",
     "README.md",
-    "LICENSE",
-    "CHANGELOG.md"
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
     "// --- BUILD & RELEASE ---": "",
-    "clean": "rimraf dist && tsc --build --clean",
-    "build": "npm run clean && tsc -p tsconfig.build.json && copyfiles -u 1 \"src/**/*.d.ts\" dist/distribution/types && rollup -c && npm run pack",
+    "clean": "node scripts/utils/clean-dist.mjs && tsc --build --clean",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node scripts/utils/copy-declarations.mjs && rollup -c && npm run pack",
     "pack": "npm pack --pack-destination . --cache .npm-cache && npm cache clean --force --cache .npm-cache",
     "check:package": "node scripts/release/verify-package.mjs",
     "verify": "npm run build && npm run check:package && npm run cirdep:index",
-
     "// --- CODE QUALITY & STATIC ANALYSIS ---": "",
     "lint": "eslint ./src --ext .ts",
     "typecheck": "tsc --noEmit",
     "cirdep:path": "dpdm -T --circular --warning --tsconfig tsconfig.json",
     "cirdep:index": "dpdm -T --circular --warning --tsconfig tsconfig.json ./src/index/index.ts",
-
     "// --- DEVELOPMENT ---": "",
     "tsc:watch": "tsc -w --preserveWatchOutput",
-    "live": "live-server --watch=dist --ignore=node_modules --no-browser --port=3000",
-    "dev": "npm-run-all --parallel tsc:watch live",
-
+    "live": "node scripts/utils/dev-server.mjs",
+    "dev": "npm-run-all --parallel --print-label tsc:watch live",
     "// --- TESTING ---": "",
     "test:build": "tsc --project tests/tsconfig.json",
     "test:server": "node ./tests/testingTool/file-server.ts",
-    "test:watch": "tsc --project tests/tsconfig.json --watch",
-    "test:dev": "npm-run-all --parallel test:watch live",
-    "testing": "npm-run-all --parallel test:server test:watch live",
+    "test:watch": "tsc --project tests/tsconfig.json --watch --preserveWatchOutput",
+    "test:dev": "npm-run-all --parallel --print-label test:watch live",
+    "testing": "npm-run-all --parallel --print-label test:server test:watch live",
     "test": "tsx scripts/tests/run-tests.mjs",
     "test:report": "tsx scripts/tests/verify-tests.ts",
     "test:clean": "tsx scripts/tests/clean-test-results.ts",
-
     "// --- ARCHIVE / BACKUP ---": "",
     "mzip": "zip -r -0 \"Shantanujs-backup-new-arc$(date +%Y-%m-%d-%H-%M-%S).zip\" src README.md index.html package.json CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md tsconfig.json"
   },
@@ -109,18 +104,15 @@
     "@types/node": "^24.13.6",
     "@typescript-eslint/eslint-plugin": "^8.59.3",
     "@typescript-eslint/parser": "^8.59.3",
-    "copyfiles": "^2.4.1",
     "dpdm": "^3.14.0",
     "eslint": "^9.39.4",
     "eslint-import-resolver-typescript": "^4.4.4",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-unicorn": "^64.0.0",
-    "happy-dom": "^18.0.1",
-    "live-server": "^1.2.2",
+    "happy-dom": "^21.0.4",
     "npm-run-all": "^4.1.5",
     "open": "^11.0.4",
     "playwright": "^1.66.0",
-    "rimraf": "^6.1.3",
     "rollup": "^3.29.5",
     "rollup-plugin-esbuild": "^6.2.1",
     "tree-kill": "^1.2.2",
