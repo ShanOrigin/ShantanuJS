@@ -199,6 +199,7 @@ async function main(): Promise<void> {
 
   await writeMarkdownTestReport(result, {
     outputPath: `tests/reports/test-report-${date}-${time}.md`,
+    records,
   });
 
   process.exitCode = result.passed ? 0 : 1;
