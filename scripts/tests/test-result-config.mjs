@@ -1,30 +1,30 @@
-import { resolve } from "node:path";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-/**
- * Shared contract for serialized ShantanuJS test results.
- *
- * Results are persistent so `test:report` and `test:clean` can be run after
- * `npm test` has completed.
- */
+const PROJECT_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../",
+);
+
 export const TEST_RESULT_EXTENSION = ".sh.vtest.json";
-export const TEST_RESULT_DIR_ENV = "SHANTANUJS_TEST_RESULT_DIR";
-export const DEFAULT_TEST_RESULT_DIRECTORY = resolve("tests", "test-results");
 
-/**
- * Resolve the active result directory.
- *
- * Precedence:
- * 1. Explicit --dir argument.
- * 2. SHANTANUJS_TEST_RESULT_DIR environment variable.
- * 3. tests/test-results.
- */
+export const TEST_RESULT_DIR_ENV =
+  "SHANTANUJS_TEST_RESULT_DIR";
+
+export const DEFAULT_TEST_RESULT_DIRECTORY = resolve(
+  PROJECT_ROOT,
+  "tests",
+  "test-results",
+);
+
 export function resolveTestResultDirectory(explicitDir) {
-  if (typeof explicitDir === "string" && explicitDir.trim().length > 0) {
+  if (typeof explicitDir === "string" && explicitDir.trim()) {
     return resolve(explicitDir);
   }
 
   const envDir = process.env[TEST_RESULT_DIR_ENV];
-  if (typeof envDir === "string" && envDir.trim().length > 0) {
+
+  if (typeof envDir === "string" && envDir.trim()) {
     return resolve(envDir);
   }
 
