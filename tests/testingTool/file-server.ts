@@ -2,6 +2,7 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import type { MetaData, SaveFileData, Tests } from "./types";
+import { resolveTestResultDirectory } from "../../scripts/tests/test-result-config.mjs";
 
 const PORT = 4000;
 
@@ -30,34 +31,40 @@ const PORT = 4000;
  *
  * @throws Error if the URL does not originate from `/test-dist/`.
  */
+
 function resolveFile(fileUrl: string) {
   const url = new URL(fileUrl);
-  const pathname = url.pathname;
+  const pathname = decodeURIComponent(url.pathname);
 
-  // Test artifacts must originate from test-dist.
   if (!pathname.startsWith("/test-dist/")) {
     throw new Error("Invalid test-dist path");
   }
 
-  // Remove `/test-dist` prefix.
-  const relative = pathname.replace(/^\/test-dist/, "");
-
-  // Strip `.js` extension.
-  let withoutExt = relative.replace(/\.js$/, "");
+  // Remove the test-dist prefix and compiled JS extension.
+  const relative = pathname.replace(/^\/test-dist\//, "");
+  let relativePath = relative.replace(/\.js$/, "");
 
   // Remove optional hash suffix.
-  withoutExt = withoutExt.replace(/\.[a-f0-9]+$/, "");
+  relativePath = relativePath.replace(/\.[a-f0-9]+$/, "");
 
-  // Remove leading slash before converting to a filesystem path.
-  const relativePath = withoutExt.replace(/^[/\\]+/, "");
+  // Remove the compiled source-root prefix.
+  // Example: tests/tests/canvas/create -> tests/canvas/create
+  if (relativePath.startsWith("tests/tests/")) {
+    relativePath = relativePath.replace(/^tests\//, "");
+  }
 
-  // Map compiled test output back to the repository path.
-  const testsBase = path.join(process.cwd(), relativePath);
+  const resultDir = resolveTestResultDirectory();
 
-  const dirPath = path.dirname(testsBase);
-  const fileName = path.basename(testsBase);
+  const outputPath = path.resolve(resultDir, `${relativePath}.sh.vtest.json`);
 
-  return path.join(dirPath, `${fileName}.sh.vtest.json`);
+  // Prevent paths from escaping the result directory.
+  if (!outputPath.startsWith(`${path.resolve(resultDir)}${path.sep}`)) {
+    throw new Error("Invalid test result path");
+  }
+
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+
+  return outputPath;
 }
 
 /**
@@ -163,7 +170,6 @@ function checkConsistency(fileMeta: MetaData, testMeta: MetaData) {
  * test environment. It is intended for local/CI test execution,
  * not concurrent production workloads.
  */
-
 
 let testCompleted = false;
 let testSucceeded = false;
@@ -338,7 +344,6 @@ const server = http.createServer((req, res) => {
 
           fullPath = resolveFile(fileUrl) as string;
 
-
           /* ---------------------------------------------------------------- */
           /* ENSURE FILE                                                       */
           /* ---------------------------------------------------------------- */
@@ -382,7 +387,6 @@ const server = http.createServer((req, res) => {
           /* ---------------------------------------------------------------- */
 
           if (!fileData.meta || Object.keys(fileData.meta).length === 0) {
-
             fileData.meta = meta;
           }
 
@@ -456,11 +460,9 @@ const server = http.createServer((req, res) => {
         /* ------------------------------------------------------------------ */
 
         if (save) {
-
           const relativePath = path.relative(process.cwd(), fullPath);
 
-
-          console.log("\t ✔ File Saved successfully\n");
+          console.log("\t ✔ File  ", relativePath, "Saved successfully\n");
         }
 
         /* ------------------------------------------------------------------ */
@@ -528,113 +530,54 @@ const server = http.createServer((req, res) => {
 /* START SERVER                                                               */
 /* -------------------------------------------------------------------------- */
 
-server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
+let shuttingDown = false;
+let shutdownTimer: NodeJS.Timeout | undefined;
 
-/**
- * Displays a structured analysis of test results in the terminal.
- *
- * This function summarizes:
- * - Meta information (module, test type, canvas ID, library version)
- * - Individual test outcomes (pass/fail per test case)
- * - Aggregate statistics (total, passed, failed)
- *
- * A test is considered **PASS** only if all its assertions have status `'pass'`.
- *
- * @param fileData - The complete test file data object containing:
- * - meta: Metadata about the test suite execution environment
- * - tests: A record of test cases keyed by unique test IDs
- *
- * @example
- * displayAnalysis(fileData);
- */
+function shutdown(signal: NodeJS.Signals) {
+  if (shuttingDown) return;
 
-function displayAnalysis(fileData: { meta: MetaData; tests: Tests }) {
-  const { meta, tests } = fileData;
+  shuttingDown = true;
+  console.log(`[TEST SERVER] Received ${signal}. Shutting down...`);
 
-  const info = meta?.info || {};
-  const env = meta?.environment || {};
-
-  console.log("\n\t================ TEST ANALYSIS ================\n");
-
-  console.log(`\tModule      : ${info.module}`);
-  console.log(`\tTest Type   : ${info.testType}`);
-  console.log(`\tCanvas ID   : ${info.canvasId}`);
-  console.log(`\tLibrary Ver : ${env.libraryVersion}`);
-  console.log("\n\t===============================================\n\n");
-
-  let total = 0;
-  let passed = 0;
-  let failed = 0;
-
-  console.log("\n\t================ ALL TEST CASES ===============\n");
-
-  for (const [id, test] of Object.entries(tests)) {
-    total++;
-
-    const status = test.status;
-
-    if (!status || status.totalFailedAssertions === 0) {
-      passed++;
-
-      console.log(`\t${total} - ${id}\t\t ✔`);
-      continue;
-    }
-
-    failed++;
-
-    console.log(`\t${total} - ${id}\t\t ✖`);
-
-    console.log(
-      `\tFailed Assertions : ${status.totalFailedAssertions}/${status.totalPassedAssertions + status.totalFailedAssertions}`,
-    );
-
-    for (const assertion of test.assertions) {
-      if (assertion.actualStatus === assertion.expectedStatus) {
-        continue;
-      }
-
-      console.log(`\n\t  • Domain    : ${assertion.domain}`);
-      console.log(`\t    Property  : ${assertion.property}`);
-
-      if (assertion.checkType) {
-        console.log(`\t    Check     : ${assertion.checkType}`);
-      }
-
-      console.log(`\t    Expected  : ${assertion.expectedStatus}`);
-
-      console.log(`\t    Actual    : ${assertion.actualStatus}`);
-
-      if (assertion.reason) {
-        console.log(`\t    Reason    : ${assertion.reason}`);
-      }
-
-      if (assertion.actual !== undefined) {
-        console.log(`\t    Actual Value   : ${assertion.actual}`);
-      }
-
-      if (assertion.expected !== undefined) {
-        console.log(`\t    Expected Value : ${assertion.expected}`);
-      }
-
-      if (assertion.delta !== undefined) {
-        console.log(`\t    Delta          : ${assertion.delta}`);
-      }
-
-      if (assertion.tolerance !== undefined) {
-        console.log(`\t    Tolerance      : ${assertion.tolerance}`);
-      }
-    }
-
-    console.log();
+  if (!server.listening) {
+    clearTimeout(shutdownTimer);
+    return;
   }
 
-  console.log("\n\t===============================================\n\n");
+  server.close((error) => {
+    clearTimeout(shutdownTimer);
 
-  console.log("\n\t------------------- SUMMARY -------------------");
-  console.log(`\tTotal Tests : ${total}`);
-  console.log(`\tPassed      : ${passed} ✔`);
-  console.log(`\tFailed      : ${failed} ✖`);
-  console.log("\n\t===============================================\n\n");
+    if (error) {
+      console.error("[TEST SERVER] Shutdown error:", error.message);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log("[TEST SERVER] Shutdown complete.");
+  });
+
+  // Stop keep-alive / stalled connections if graceful close does not finish.
+  shutdownTimer = setTimeout(() => {
+    server.closeAllConnections();
+  }, 2_000);
+
+  shutdownTimer.unref();
 }
+
+server.on("error", (error: NodeJS.ErrnoException) => {
+  console.error("\n[TEST SERVER] STARTUP / SERVER ERROR");
+  console.error(`Reason: ${error.message}`);
+
+  if (error.code === "EADDRINUSE") {
+    console.error(`Port ${PORT} is already in use. No existing process was terminated.`);
+  }
+
+  process.exitCode = 1;
+});
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`Test result server running at http://127.0.0.1:${PORT}`);
+});

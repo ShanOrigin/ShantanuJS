@@ -335,6 +335,10 @@ export default class ShantanuJSTestTool {
   }
 
   async #executeShTest(testDef: shTestParams): Promise<void> {
+    const testStartMs = performance.now();
+    let explicitWaitMs = 0;
+    let animationWaitMs = 0;
+
     let capture = { before: true, after: true };
     if (testDef.capture) {
       capture = { ...capture, ...testDef.capture };
@@ -375,7 +379,9 @@ export default class ShantanuJSTestTool {
     }
 
     if (testDef.async?.beforeAction?.waitTime !== undefined) {
+      const waitStart = performance.now();
       await new Promise(resolve => setTimeout(resolve, testDef.async!.beforeAction!.waitTime));
+      explicitWaitMs += performance.now() - waitStart;
     }
 
     // ---------------------------------------------------------------------------
@@ -389,8 +395,9 @@ export default class ShantanuJSTestTool {
     // ---------------------------------------------------------------------------
 
     let actionError: Error | undefined;
+    let actionResult: unknown;
     try {
-      testDef.actions(this.#api, this.#context);
+      actionResult = testDef.actions(this.#api, this.#context);
       this.#context.canvas.engine.flush();
     } catch (error) {
       actionError = error instanceof Error ? error : new Error(String(error));
@@ -401,8 +408,23 @@ export default class ShantanuJSTestTool {
       return this.#handleErrors("action", actionErrors);
     }
 
-    if (testDef.async?.afterAction?.waitTime !== undefined) {
+    if (
+      actionResult &&
+      typeof actionResult === "object" &&
+      "finished" in actionResult &&
+      actionResult.finished instanceof Promise
+    ) {
+      const animStart = performance.now();
+      await actionResult.finished;
+      animationWaitMs += performance.now() - animStart;
+    } else if (actionResult instanceof Promise) {
+      const animStart = performance.now();
+      await actionResult;
+      animationWaitMs += performance.now() - animStart;
+    } else if (testDef.async?.afterAction?.waitTime !== undefined) {
+      const waitStart = performance.now();
       await new Promise(resolve => setTimeout(resolve, testDef.async!.afterAction!.waitTime));
+      explicitWaitMs += performance.now() - waitStart;
     }
 
     // ---------------------------------------------------------------------------
@@ -556,16 +578,15 @@ export default class ShantanuJSTestTool {
     });
 
     const promise = (async () => {
-      try {
-        await fetch("http://localhost:4000/save", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: payload,
-        });
-      } catch (e) {
-        console.error("Save error:", e);
+      const response = await fetch("http://localhost:4000/save", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      });
+      if (!response.ok) {
+        throw new Error(`Save failed with HTTP ${response.status}`);
       }
     })();
 
