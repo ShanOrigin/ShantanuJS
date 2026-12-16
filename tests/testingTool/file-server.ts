@@ -530,6 +530,54 @@ const server = http.createServer((req, res) => {
 /* START SERVER                                                               */
 /* -------------------------------------------------------------------------- */
 
-server.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+let shuttingDown = false;
+let shutdownTimer: NodeJS.Timeout | undefined;
+
+function shutdown(signal: NodeJS.Signals) {
+  if (shuttingDown) return;
+
+  shuttingDown = true;
+  console.log(`[TEST SERVER] Received ${signal}. Shutting down...`);
+
+  if (!server.listening) {
+    clearTimeout(shutdownTimer);
+    return;
+  }
+
+  server.close((error) => {
+    clearTimeout(shutdownTimer);
+
+    if (error) {
+      console.error("[TEST SERVER] Shutdown error:", error.message);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log("[TEST SERVER] Shutdown complete.");
+  });
+
+  // Stop keep-alive / stalled connections if graceful close does not finish.
+  shutdownTimer = setTimeout(() => {
+    server.closeAllConnections();
+  }, 2_000);
+
+  shutdownTimer.unref();
+}
+
+server.on("error", (error: NodeJS.ErrnoException) => {
+  console.error("\n[TEST SERVER] STARTUP / SERVER ERROR");
+  console.error(`Reason: ${error.message}`);
+
+  if (error.code === "EADDRINUSE") {
+    console.error(`Port ${PORT} is already in use. No existing process was terminated.`);
+  }
+
+  process.exitCode = 1;
+});
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`Test result server running at http://127.0.0.1:${PORT}`);
 });
