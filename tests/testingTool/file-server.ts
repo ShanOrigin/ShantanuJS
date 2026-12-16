@@ -2,6 +2,7 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import type { MetaData, SaveFileData, Tests } from "./types";
+import { resolveTestResultDirectory } from "../../scripts/tests/test-result-config.mjs";
 
 const PORT = 4000;
 
@@ -30,41 +31,40 @@ const PORT = 4000;
  *
  * @throws Error if the URL does not originate from `/test-dist/`.
  */
+
 function resolveFile(fileUrl: string) {
   const url = new URL(fileUrl);
-  const pathname = url.pathname;
+  const pathname = decodeURIComponent(url.pathname);
 
-  // Test artifacts must originate from test-dist.
   if (!pathname.startsWith("/test-dist/")) {
     throw new Error("Invalid test-dist path");
   }
 
-  // Remove `/test-dist` prefix.
-  const relative = pathname.replace(/^\/test-dist/, "");
-
-  // Strip `.js` extension.
-  let withoutExt = relative.replace(/\.js$/, "");
+  // Remove the test-dist prefix and compiled JS extension.
+  const relative = pathname.replace(/^\/test-dist\//, "");
+  let relativePath = relative.replace(/\.js$/, "");
 
   // Remove optional hash suffix.
-  withoutExt = withoutExt.replace(/\.[a-f0-9]+$/, "");
+  relativePath = relativePath.replace(/\.[a-f0-9]+$/, "");
 
-  // Remove leading slash before converting to a filesystem path.
-  const relativePath = withoutExt.replace(/^[/\\]+/, "");
-
-  // Map compiled test output back to the repository path or isolated result dir.
-  const baseDir = process.env.SHANTANUJS_TEST_RESULT_DIR
-    ? path.resolve(process.env.SHANTANUJS_TEST_RESULT_DIR)
-    : process.cwd();
-  const testsBase = path.join(baseDir, relativePath);
-
-  const dirPath = path.dirname(testsBase);
-  const fileName = path.basename(testsBase);
-
-  if (process.env.SHANTANUJS_TEST_RESULT_DIR) {
-    fs.mkdirSync(dirPath, { recursive: true });
+  // Remove the compiled source-root prefix.
+  // Example: tests/tests/canvas/create -> tests/canvas/create
+  if (relativePath.startsWith("tests/tests/")) {
+    relativePath = relativePath.replace(/^tests\//, "");
   }
 
-  return path.join(dirPath, `${fileName}.sh.vtest.json`);
+  const resultDir = resolveTestResultDirectory();
+
+  const outputPath = path.resolve(resultDir, `${relativePath}.sh.vtest.json`);
+
+  // Prevent paths from escaping the result directory.
+  if (!outputPath.startsWith(`${path.resolve(resultDir)}${path.sep}`)) {
+    throw new Error("Invalid test result path");
+  }
+
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+
+  return outputPath;
 }
 
 /**
@@ -170,7 +170,6 @@ function checkConsistency(fileMeta: MetaData, testMeta: MetaData) {
  * test environment. It is intended for local/CI test execution,
  * not concurrent production workloads.
  */
-
 
 let testCompleted = false;
 let testSucceeded = false;
@@ -345,7 +344,6 @@ const server = http.createServer((req, res) => {
 
           fullPath = resolveFile(fileUrl) as string;
 
-
           /* ---------------------------------------------------------------- */
           /* ENSURE FILE                                                       */
           /* ---------------------------------------------------------------- */
@@ -389,7 +387,6 @@ const server = http.createServer((req, res) => {
           /* ---------------------------------------------------------------- */
 
           if (!fileData.meta || Object.keys(fileData.meta).length === 0) {
-
             fileData.meta = meta;
           }
 
@@ -463,10 +460,9 @@ const server = http.createServer((req, res) => {
         /* ------------------------------------------------------------------ */
 
         if (save) {
-
           const relativePath = path.relative(process.cwd(), fullPath);
 
-          console.log("\t ✔ File  " , relativePath , "Saved successfully\n"  );
+          console.log("\t ✔ File  ", relativePath, "Saved successfully\n");
         }
 
         /* ------------------------------------------------------------------ */
