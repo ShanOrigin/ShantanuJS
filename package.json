@@ -1,6 +1,6 @@
 {
   "name": "shantanujs",
-  "version": "0.1.0-beta.3",
+  "version": "1.0.0-beta.0",
   "description": "ShantanuJS — A zero-dependency, high-performance 2D graphics and animation engine for the web featuring pivot-based transformations, arc-length curve paths, filters, and keyframe playback in lightweight TypeScript.",
   "type": "module",
   "sideEffects": false,
