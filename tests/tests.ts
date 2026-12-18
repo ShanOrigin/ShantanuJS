@@ -114,7 +114,7 @@ const ALL_TESTS = "all";
 /**
  * Default DOMAIN executed when no DOMAIN is supplied.
  */
-const DEFAULT_DOMAIN = ALL_TESTS ;
+const DEFAULT_DOMAIN = "transformation" ;
 
 /**
  * Default test executed when no test is supplied.
@@ -192,13 +192,13 @@ const TEST_DOMAINS: TestDOMAINs = {
   /* ------------------------------------------------------------------------ */
 
   transformations: {
-    // translate: translateTransformMethod,
-    // scale: scaleTransformMethod,
-    // rotate: rotateTransformMethod,
-    // skew: skewTransformMethod,
-    // transform: transformMethod,
-    // beginT: beginTTransformMethod,
-    // endT: endTTransformMethod,
+    translate: translateTransformMethod,
+    scale: scaleTransformMethod,
+    rotate: rotateTransformMethod,
+    skew: skewTransformMethod,
+    transform: transformMethod,
+    beginT: beginTTransformMethod,
+    endT: endTTransformMethod,
   },
 
   /* ------------------------------------------------------------------------ */
