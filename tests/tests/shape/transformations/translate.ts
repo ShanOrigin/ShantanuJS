@@ -24,23 +24,23 @@ import { initializeCanvasAndShapes } from "../../../data/initializeCanvasAndShap
 import { translateTestData } from "../../../data/transformationsData.js";
 import ShantanuJSTestTool, { Shape, GraphicsRenderNodeWithInternals } from "../../../testingTool/shantanuJS-test.js";
 
-export function translateTransformMethod(): void {
+export function translateTransformMethod(): Promise<void> {
   const testEnv = new ShantanuJSTestTool(import.meta.url);
 
-  testEnv.env({
+  return testEnv.env({
     initialize(api, ctx) {
       initializeCanvasAndShapes(api, ctx);
     },
 
-    run(ctx) {
+    async run(ctx) {
       const shapeNames = Object.keys(ctx.shapes);
 
-      shapeNames.forEach((name) => {
-        translateTestData.forEach((testCase) => {
+      for (const name of shapeNames) {
+        for (const testCase of translateTestData) {
           let initialBBox: { x: number; y: number; width: number; height: number } | null = null;
           let threwError = false;
 
-          testEnv.shTest({
+          await testEnv.shTest({
             testInfo: {
               description: `[${name}] ${testCase.description}`,
               module: "transformations/translate",
@@ -72,7 +72,7 @@ export function translateTransformMethod(): void {
             },
 
             expect: {
-              constraints: { save: false , oracle: { browser: false } },
+              constraints: { save: true, oracle: { browser: false } },
               testSubject: name,
 
               validators: {
@@ -84,9 +84,9 @@ export function translateTransformMethod(): void {
                   validate(shape, { value, tolerance = 0.5 }) {
                     const tc = value as typeof testCase;
 
-                    // Negative test: verify error was thrown
+                    // Negative test: verify error was thrown (expectedStatus is "fail")
                     if (tc.isNegative) {
-                      return threwError ? "pass" : "fail";
+                      return threwError ? "fail" : "pass";
                     }
 
                     if (!initialBBox) return "fail";
@@ -134,8 +134,8 @@ export function translateTransformMethod(): void {
               },
             },
           });
-        });
-      });
+        }
+      }
     },
   });
 }

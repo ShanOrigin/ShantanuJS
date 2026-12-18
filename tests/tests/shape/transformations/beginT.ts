@@ -26,18 +26,18 @@ import { initializeCanvasAndShapes } from "../../../data/initializeCanvasAndShap
 import { batchingTestData } from "../../../data/transformationsData.js";
 import ShantanuJSTestTool, { Shape, GraphicsRenderNodeWithInternals } from "../../../testingTool/shantanuJS-test.js";
 
-export function beginTTransformMethod(): void {
+export function beginTTransformMethod(): Promise<void> {
   const testEnv = new ShantanuJSTestTool(import.meta.url);
 
-  testEnv.env({
+  return testEnv.env({
     initialize(api, ctx) {
       initializeCanvasAndShapes(api, ctx);
     },
 
-    run(ctx) {
+    async run(ctx) {
       const shapeNames = Object.keys(ctx.shapes);
 
-      shapeNames.forEach((name) => {
+      for (const name of shapeNames) {
 
         // --------------------------------------------------------------------
         // Test 1: Batch Activation & Fluent Method Chaining
@@ -45,7 +45,7 @@ export function beginTTransformMethod(): void {
         // --------------------------------------------------------------------
         let chainReturnedSelf = false;
 
-        testEnv.shTest({
+        await testEnv.shTest({
           testInfo: {
             description: `[${name}] Batch Activation — beginT() returns shape for chaining`,
             module: "transformations/beginT",
@@ -177,7 +177,7 @@ export function beginTTransformMethod(): void {
             },
           },
         });
-      });
+      }
     },
   });
 }

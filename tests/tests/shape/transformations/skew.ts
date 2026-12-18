@@ -26,23 +26,23 @@ import { initializeCanvasAndShapes } from "../../../data/initializeCanvasAndShap
 import { skewTestData } from "../../../data/transformationsData.js";
 import ShantanuJSTestTool, { Shape, GraphicsRenderNodeWithInternals } from "../../../testingTool/shantanuJS-test.js";
 
-export function skewTransformMethod(): void {
+export function skewTransformMethod(): Promise<void> {
   const testEnv = new ShantanuJSTestTool(import.meta.url);
 
-  testEnv.env({
+  return testEnv.env({
     initialize(api, ctx) {
       initializeCanvasAndShapes(api, ctx);
     },
 
-    run(ctx) {
+    async run(ctx) {
       const shapeNames = Object.keys(ctx.shapes);
 
-      shapeNames.forEach((name) => {
-        skewTestData.forEach((testCase) => {
+      for (const name of shapeNames) {
+        for (const testCase of skewTestData) {
           let initialBBox: { x: number; y: number; width: number; height: number } | null = null;
           let threwError = false;
 
-          testEnv.shTest({
+          await testEnv.shTest({
             testInfo: {
               description: `[${name}] ${testCase.description}`,
               module: "transformations/skew",
@@ -86,7 +86,7 @@ export function skewTransformMethod(): void {
 
                     // Negative test: verify error was thrown
                     if (tc.isNegative) {
-                      return threwError ? "pass" : "fail";
+                      return threwError ? "fail" : "pass";
                     }
 
                     if (!initialBBox) return "fail";
@@ -118,8 +118,8 @@ export function skewTransformMethod(): void {
               },
             },
           });
-        });
-      });
+        }
+      }
     },
   });
 }

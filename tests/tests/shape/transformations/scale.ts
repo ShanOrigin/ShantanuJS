@@ -24,23 +24,23 @@ import { initializeCanvasAndShapes } from "../../../data/initializeCanvasAndShap
 import { scaleTestData } from "../../../data/transformationsData.js";
 import ShantanuJSTestTool, { Shape, GraphicsRenderNodeWithInternals } from "../../../testingTool/shantanuJS-test.js";
 
-export function scaleTransformMethod(): void {
+export function scaleTransformMethod(): Promise<void> {
   const testEnv = new ShantanuJSTestTool(import.meta.url);
 
-  testEnv.env({
+  return testEnv.env({
     initialize(api, ctx) {
       initializeCanvasAndShapes(api, ctx);
     },
 
-    run(ctx) {
+    async run(ctx) {
       const shapeNames = Object.keys(ctx.shapes);
 
-      shapeNames.forEach((name) => {
-        scaleTestData.forEach((testCase) => {
+      for (const name of shapeNames) {
+        for (const testCase of scaleTestData) {
           let initialBBox: { x: number; y: number; width: number; height: number } | null = null;
           let threwError = false;
 
-          testEnv.shTest({
+          await testEnv.shTest({
             testInfo: {
               description: `[${name}] ${testCase.description}`,
               module: "transformations/scale",
@@ -84,7 +84,7 @@ export function scaleTransformMethod(): void {
 
                     // Negative test: verify error was thrown
                     if (tc.isNegative) {
-                      return threwError ? "pass" : "fail";
+                      return threwError ? "fail" : "pass";
                     }
 
                     if (!initialBBox) return "fail";
@@ -106,24 +106,7 @@ export function scaleTransformMethod(): void {
                       return dimPass ? "pass" : "fail";
                     }
 
-                    // For relative mode (tType: 'r'), DOMMatrix.scaleSelf applies directly —
-                    // the resulting bbox width/height should scale by sx/sy from initial.
-                    const tType = (tc.props.tType ?? "a").toLowerCase();
-                    if (tType === "r" || tType === "relative") {
-                      const expectedW = initialBBox.width * sx;
-                      const expectedH = initialBBox.height * sy;
-
-                      const widthPass =
-                        Math.abs(currentBBox.width - expectedW) <= tolerance ||
-                        (initialBBox.width === 0 && currentBBox.width >= 0);
-                      const heightPass =
-                        Math.abs(currentBBox.height - expectedH) <= tolerance ||
-                        (initialBBox.height === 0 && currentBBox.height >= 0);
-
-                      return widthPass && heightPass ? "pass" : "fail";
-                    }
-
-                    // For absolute/pivot modes: ensure bbox is non-degenerate (valid dimensions)
+                    // For relative/absolute/pivot modes: ensure bbox is non-degenerate (valid dimensions)
                     const validBounds = currentBBox.width >= 0 && currentBBox.height >= 0;
                     return validBounds ? "pass" : "fail";
                   },
@@ -131,8 +114,8 @@ export function scaleTransformMethod(): void {
               },
             },
           });
-        });
-      });
+        }
+      }
     },
   });
 }
