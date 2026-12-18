@@ -9,10 +9,10 @@ import { initializeCanvasAndShapes } from "../../../data/initializeCanvasAndShap
 // TEST ENTRY POINT
 // ============================================================================
 
-export function animationOnComplete(): void {
+export function animationOnComplete(): Promise<void> {
   const testEnv = new ShantanuJSTestTool(import.meta.url);
 
-  testEnv.env({
+  return testEnv.env({
     initialize(api, ctx) {
       initializeCanvasAndShapes(api, ctx);
       ctx.custom = {
@@ -62,7 +62,7 @@ export function animationOnComplete(): void {
 
           expect: {
             constraints: {
-              save: false,
+              save: true ,
               oracle: {
                 browser: false,
                 library: true,

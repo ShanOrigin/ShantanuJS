@@ -10,7 +10,7 @@ import ShantanuJSTestTool, {
 // TEST ENTRY POINT
 // ============================================================================
 
-export function animationLoopCount(): void {
+export function animationLoopCount(): Promise<void> {
   // --------------------------------------------------------------------------
   // CREATE TEST ENVIRONMENT
   // --------------------------------------------------------------------------
@@ -21,7 +21,7 @@ export function animationLoopCount(): void {
   // INITIALIZE TEST ENVIRONMENT
   // --------------------------------------------------------------------------
 
-  testEnv.env({
+  return testEnv.env({
     initialize(api, ctx) {
       const canvas = new api.Canvas({
         id: "testing",
