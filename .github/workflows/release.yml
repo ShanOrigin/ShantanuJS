@@ -1,3 +1,4 @@
+
 name: Release
 
 on:
@@ -26,6 +27,7 @@ jobs:
     name: Release and Publish to npm
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     steps:
       - name: Validate branch is main
         if: github.ref != 'refs/heads/main'
@@ -85,6 +87,7 @@ jobs:
           fi
 
           ALREADY_PUBLISHED="false"
+
           if PUBLISHED_VER="$(npm view "shantanujs@${NEXT_VERSION}" version 2>/dev/null)" && [ "$PUBLISHED_VER" = "$NEXT_VERSION" ]; then
             echo "::warning::shantanujs@${NEXT_VERSION} is already published on npm, but Git tag ${TAG} does not exist. Entering recovery mode for Git operations."
             ALREADY_PUBLISHED="true"
@@ -118,6 +121,17 @@ jobs:
         if: steps.version.outputs.already_published != 'true'
         run: npm publish --tag latest --provenance --access public
 
+      - name: Synchronize npm distribution tags
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.next_version }}
+        run: |
+          echo "Updating npm distribution tags for shantanujs@${NEXT_VERSION}"
+
+          npm dist-tag add "shantanujs@${NEXT_VERSION}" latest
+          npm dist-tag add "shantanujs@${NEXT_VERSION}" beta
+
+          echo "Successfully synchronized latest and beta tags."
+
       - name: Commit version bump and create annotated tag
         env:
           NEXT_VERSION: ${{ steps.version.outputs.next_version }}
@@ -125,6 +139,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add package.json package-lock.json
           git commit -m "[ Release / Version ${NEXT_VERSION} ] :"
           git tag -a "$TAG" -m "Release ${TAG}"
@@ -155,6 +170,9 @@ jobs:
             echo "- **npm Package:** https://www.npmjs.com/package/shantanujs/v/${NEXT_VERSION}"
             echo "- **Git Tag:** \`${TAG}\`"
             echo "- **GitHub Release:** https://github.com/ShanOrigin/ShantanuJS/releases/tag/${TAG}"
+            echo "- **npm latest tag:** \`${NEXT_VERSION}\`"
+            echo "- **npm beta tag:** \`${NEXT_VERSION}\`"
+
             if [ "$ALREADY_PUBLISHED" = "true" ]; then
               echo "- **Mode:** Recovery (npm publish skipped because version was already published)"
             fi
