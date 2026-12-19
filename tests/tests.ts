@@ -95,6 +95,24 @@ import { animationPivots } from "./tests/shape/animation/animationPivots.js";
 import { animationCurve } from "./tests/shape/animation/animationCurve.js";
 import { animationEasing } from "./tests/shape/animation/animationEasing.js";
 import { animationOnComplete } from "./tests/shape/animation/animationOnComplete.js";
+import { addGroupMethod } from "./tests/group/basic/add.js";
+import { removeGroupMethod } from "./tests/group/basic/remove.js";
+import { clearGroupMethod } from "./tests/group/basic/clear.js";
+import { containsGroupMethod } from "./tests/group/basic/contains.js";
+import { getAllElementsGroupMethod } from "./tests/group/basic/getAllElements.js";
+import { attrsGroupMethod } from "./tests/group/basic/attrs.js";
+import { getBBoxGroupMethod } from "./tests/group/basic/getBBox.js";
+import { groupTranslateTest } from "./tests/group/transformation/translate.js";
+import { groupScaleTest } from "./tests/group/transformation/scale.js";
+import { groupRotateTest } from "./tests/group/transformation/rotate.js";
+import { groupSkewTest } from "./tests/group/transformation/skew.js";
+import { groupTransformTest } from "./tests/group/transformation/transform.js";
+import { groupBeginTTest } from "./tests/group/transformation/beginT.js";
+import { groupEndTTest } from "./tests/group/transformation/endT.js";
+import { groupAnimationPipeline } from "./tests/group/animation/animationPipeline.js";
+import { groupAnimationAlternate } from "./tests/group/animation/animationAlternate.js";
+import { groupAnimationLoopCount } from "./tests/group/animation/animationLoopCount.js";
+import { groupAnimationOnComplete } from "./tests/group/animation/animationOnComplete.js";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -114,7 +132,7 @@ const ALL_TESTS = "all";
 /**
  * Default DOMAIN executed when no DOMAIN is supplied.
  */
-const DEFAULT_DOMAIN = "transformation" ;
+const DEFAULT_DOMAIN = "group" ;
 
 /**
  * Default test executed when no test is supplied.
@@ -124,7 +142,7 @@ const DEFAULT_TEST = ALL_TESTS ;
  * Manual visult result of indiviual test case in browser 
  * if user want visual result in browser then set it true
  */
-const REFRESH_CONTAINER = true ; 
+const REFRESH_CONTAINER = false ; 
 
 /* -------------------------------------------------------------------------- */
 /* Test types                                                                 */
@@ -229,7 +247,26 @@ const TEST_DOMAINS: TestDOMAINs = {
   /* Groups                                                                   */
   /* ------------------------------------------------------------------------ */
 
-  group: {},
+  group: {
+    add: addGroupMethod,
+    remove: removeGroupMethod,
+    clear: clearGroupMethod,
+    contains: containsGroupMethod,
+    getAllElements: getAllElementsGroupMethod,
+    attrs: attrsGroupMethod,
+    getBBox: getBBoxGroupMethod,
+    // translate: groupTranslateTest,
+    // scale: groupScaleTest,
+    // rotate: groupRotateTest,
+    // skew: groupSkewTest,
+    // transform: groupTransformTest,
+    // beginT: groupBeginTTest,
+    // endT: groupEndTTest,
+    // animationPipeline: groupAnimationPipeline,
+    // animationAlternate: groupAnimationAlternate,
+    // animationLoopCount: groupAnimationLoopCount,
+    // animationOnComplete: groupAnimationOnComplete,
+  },
 
   /* ------------------------------------------------------------------------ */
   /* Bug regression tests                                                     */
