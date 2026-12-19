@@ -7,7 +7,11 @@ import type {
 } from "../../../models/interfaces/graphics-container";
 
 import type { GraphicsRenderNode } from "../../../models/interfaces/render-node";
-import type { TransformStack } from "../../../models/types/common";
+import type {
+  ConstructorPropsTypes,
+  InitialProps,
+  TransformStack,
+} from "../../../models/types/common";
 import type { ComponentsRegistry } from "../../../models/types/components";
 import type {
   BaseTransformationMeta,
@@ -36,6 +40,7 @@ import {
   assertAccess,
   DEV_INTERNAL_ACCESS_KEY,
   GET_INTERNAL_GEOMETRY_METHOD,
+  GET_INTERNAL_STYLE_METHOD,
   GET_PARENT_METHOD,
   SET_PARENT_METHOD,
 } from "../../../internal/keys/dev-keys.js";
@@ -53,6 +58,7 @@ import { composeAffineTransformations } from "../../../utils/math/affine/affine-
 import { UPDATE_TRANSFORM_METHOD } from "../../../internal/keys/render-node-keys.js";
 
 import { RenderNode } from "../../render-node/render-node.js";
+import { computeAABBPoints } from "../../../utils/geometry/bounding-box/axis-aligned-bounding-box.js";
 
 type GraphicsNodeWithInternalAccessMethods = GraphicsNode &
   InternalGeometryAccessor &
@@ -82,6 +88,16 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
    */
   #geometry = this[GET_INTERNAL_GEOMETRY_METHOD](DEV_INTERNAL_ACCESS_KEY);
 
+  /**
+   * Reference to the base class’s internal style object.
+   *
+   * This field points to the original style state owned by the parent/base class.
+   * Mutations propagate immediately to the source style and influence rendering
+   * or appearance wherever that style is consumed.
+   *
+   * @private
+   */
+  #style = this[GET_INTERNAL_STYLE_METHOD](DEV_INTERNAL_ACCESS_KEY);
   /**
    * Collection of elements belonging to this group.
    *
@@ -129,6 +145,11 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
    */
   constructor(id: string) {
     super("g", id);
+
+    // for initial setup through RenderNode
+    const props = {} as ConstructorPropsTypes<"g"> & InitialProps;
+    props["initial"] = true;
+    this.attrs(props);
   }
 
   /**
@@ -230,39 +251,41 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
      * Setter logic
      */
     if (typeof props === "object") {
-      const safeProps : Partial< groupProps > = {} as groupProps;
+      const elements = this.#groupElements;
 
-      /**
-       * Filter allowed properties
-       */
+      // when group is empty or initialized first time 
+      if (elements.length == 0) {
+        super.attrs(props);
+        return;
+      }
+      const safeProps: Partial<groupProps> = {} as groupProps;
+
+      // Filter allowed properties
       const allowed = ["fill", "stroke", "stroke-width", "opacity"] as const;
 
       for (let i = 0; i < allowed.length; i++) {
         const key = allowed[i];
+
         if (key in props) {
-          (safeProps as Record<string , unknown> )[key] = props[key];
+          (safeProps as Record<string, unknown>)[key] = props[key];
         }
       }
 
-      /**
-       * Early exit if nothing valid
-       */
+      // Early exit if nothing valid
       if (Object.keys(safeProps).length === 0) return;
 
-      /**
-       * Propagate to children
-       */
-      const elements = this.#groupElements;
+      // Propagate to children
       for (let i = 0; i < elements.length; i++) {
         elements[i].attrs(safeProps as groupProps);
       }
 
+      // update group own state
+      super.attrs(safeProps);
+
       return;
     }
 
-    /**
-     * Getter logic
-     */
+    // Getter logic of attrs which returns from group state 
     if (typeof props === "string") {
       return super.attrs(props);
     }
@@ -416,6 +439,8 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
       );
     }
 
+    const { id, ...groupStyle } = this.#style;
+
     for (let i = 0; i < rest.length; i++) {
       const shape = rest[i] as GraphicsNodeWithInternalAccessMethods;
 
@@ -461,6 +486,7 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
       geometry.localDirty = true;
       geometry.worldDirty = true;
       this.#groupElements.push(shape);
+      shape.attrs(groupStyle);
     }
 
     const geo = this.#geometry as { localDirty: boolean; worldDirty: boolean };
@@ -774,7 +800,6 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
    */
   protected generateMatrix(accessKeys: symbol) {
     assertAccess(accessKeys);
-
     const geo = this.#geometry as { buffer: Float32Array };
     if (!geo) return;
 
@@ -807,6 +832,7 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
         sb[k++] = row[j];
       }
     }
+    this.restoreDimension(DEV_INTERNAL_ACCESS_KEY, sb);
   }
 
   /**
@@ -858,7 +884,18 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
     const size = elements.length;
 
     if (size === 0) {
-      return { x: 0, y: 0, width: 0, height: 0, matrix: [] };
+      return {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        matrix: [
+          [0, 0, 1],
+          [0, 0, 1],
+          [0, 0, 1],
+          [0, 0, 1],
+        ],
+      };
     }
 
     /**
@@ -937,7 +974,10 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
 
     while (stack.length) {
       const el = stack.pop() as GraphicsNode & InternalGeometryAccessor;
-      const geo = el[GET_INTERNAL_GEOMETRY_METHOD](DEV_INTERNAL_ACCESS_KEY) as { shape: string; worldDirty: boolean };
+      const geo = el[GET_INTERNAL_GEOMETRY_METHOD](DEV_INTERNAL_ACCESS_KEY) as {
+        shape: string;
+        worldDirty: boolean;
+      };
       // const geo = el.geometry as { shape: string; worldDirty: boolean };
 
       if (!geo.worldDirty) {
@@ -954,7 +994,46 @@ export class Group extends RenderNode<"g"> implements IGraphicsContainer {
     }
   }
 
-  protected restoreDimension(accessKeys: symbol): void {
+  /**
+   * Propagates transform updates from this group to all descendant elements.
+   * @param key
+   */
+  public override [UPDATE_TRANSFORM_METHOD](key: symbol): void {
+    super[UPDATE_TRANSFORM_METHOD](key);
+    this.#markWorldDirtyCascade(this);
+  }
+
+  /**
+   * Restores the dimension of the group after any transformation has been appiled.
+   * @param accessKeys
+   * @param temporaryStatus
+   */
+  protected restoreDimension(
+    accessKeys: symbol,
+    temporaryStatus: Float32Array,
+  ): void {
     assertAccess(accessKeys);
-  } 
+    this.#computeBounds(temporaryStatus);
+  }
+
+  /**
+   *  computes bounds after restoring dimension to properly synchronize with current transformation state.
+   * @param buffer
+   */
+  #computeBounds(buffer: Float32Array) {
+    const geo = this.#geometry as {
+      bounds: Float32Array;
+    };
+    const bounds = computeAABBPoints(buffer);
+
+    // Allocate the buffer once or reallocate only if the size has changed
+    if (!geo.bounds || geo.bounds.length !== 4) {
+      geo.bounds = new Float32Array(4);
+    }
+
+    geo.bounds[0] = bounds.minX;
+    geo.bounds[1] = bounds.minY;
+    geo.bounds[2] = bounds.maxX;
+    geo.bounds[3] = bounds.maxY;
+  }
 }
